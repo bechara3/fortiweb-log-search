@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No network access at all: logs can only ever stay in this browser tab. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>FortiWeb Log Search</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#171d25; --panel2:#1e2631; --line:#2a3441; --text:#dde4ee; --muted:#8a97a8;
+    --accent:#4da3ff; --ok:#3fb67a; --warn:#e5a93b; --bad:#ec5d5d; --info:#8a97a8;
+  }
+  @media (prefers-color-scheme: light){
+    :root{--bg:#f4f6f9; --panel:#fff; --panel2:#eef1f5; --line:#d8dee7; --text:#1c2430; --muted:#667386; --accent:#1769d1; --ok:#18814f; --warn:#a86b00; --bad:#c62f2f; --info:#667386;}
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.2px}
+  header h1 span{color:var(--accent)}
+  .spacer{flex:1}
+  button,select,input,textarea{font:inherit;color:inherit}
+  button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 11px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button:disabled{opacity:.45;cursor:default}
+  input[type=text],input[type=datetime-local],select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+  input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:0}
+  #meta{color:var(--muted);font-size:12px}
+
+  #searchbar{padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);display:grid;gap:8px}
+  #qrow{display:flex;gap:8px}
+  #q{flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;padding:8px 10px}
+  #filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:12px}
+  #filters label{display:flex;gap:5px;align-items:center}
+  details.help{color:var(--muted);font-size:12px}
+  details.help summary{cursor:pointer}
+  details.help code{background:var(--panel2);padding:1px 5px;border-radius:4px;color:var(--text)}
+  details.help ul{margin:6px 0 0;padding-left:18px}
+
+  #main{flex:1;display:flex;min-height:0}
+  #side{width:240px;flex:none;border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:10px}
+  #side h3{margin:12px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+  #side h3:first-child{margin-top:0}
+  .facet{display:flex;justify-content:space-between;gap:8px;padding:2px 6px;border-radius:4px;cursor:pointer;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+  .facet:hover{background:var(--panel2)}
+  .facet .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .facet .n{color:var(--muted)}
+  #hist{display:flex;align-items:flex-end;gap:1px;height:46px;margin-bottom:2px}
+  #hist div{flex:1;background:var(--accent);opacity:.8;min-height:1px;border-radius:1px 1px 0 0}
+  #histLbl{display:flex;justify-content:space-between;color:var(--muted);font-size:10px}
+
+  #content{flex:1;display:flex;flex-direction:column;min-width:0}
+  #tablewrap{flex:1;overflow:auto;position:relative}
+  table{border-collapse:collapse;width:100%}
+  thead th{position:sticky;top:0;background:var(--panel2);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none;font-weight:600;z-index:1}
+  thead th:hover{color:var(--accent)}
+  tbody td{padding:4px 10px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:var(--panel2)}
+  .badge{display:inline-block;min-width:34px;text-align:center;padding:0 6px;border-radius:9px;font-weight:600;font-size:11px}
+  .b2{background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok)}
+  .b3{background:color-mix(in srgb,var(--info) 22%,transparent);color:var(--info)}
+  .b4{background:color-mix(in srgb,var(--warn) 25%,transparent);color:var(--warn)}
+  .b5{background:color-mix(in srgb,var(--bad) 25%,transparent);color:var(--bad)}
+  #pager{display:flex;gap:10px;align-items:center;padding:7px 16px;border-top:1px solid var(--line);background:var(--panel);color:var(--muted)}
+
+  #drop{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted);text-align:center;padding:30px}
+  #drop.over{background:color-mix(in srgb,var(--accent) 10%,transparent);outline:2px dashed var(--accent);outline-offset:-12px}
+  #drop h2{margin:0;color:var(--text);font-weight:600}
+  .hidden{display:none!important}
+
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:0;max-width:min(900px,94vw);width:100%}
+  dialog::backdrop{background:rgba(0,0,0,.55)}
+  .dhead{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .dhead h2{margin:0;font-size:14px;flex:1}
+  .dbody{padding:10px 14px;max-height:72vh;overflow:auto}
+  .kv{width:100%;border-collapse:collapse}
+  .kv td{border-bottom:1px solid var(--line);padding:3px 6px;vertical-align:top;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;white-space:normal;max-width:none;overflow:visible;word-break:break-all}
+  .kv td:first-child{color:var(--muted);width:210px;white-space:nowrap}
+  .kv td .add{visibility:hidden;margin-left:6px;color:var(--accent);cursor:pointer}
+  .kv tr:hover .add{visibility:visible}
+  pre.raw{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;white-space:pre-wrap;word-break:break-all;font-size:11px}
+  textarea#paste{width:100%;height:50vh;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+  #colbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 12px}
+  #colbox label{display:flex;gap:6px;align-items:center;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+  mark{background:color-mix(in srgb,var(--warn) 45%,transparent);color:inherit;border-radius:2px}
+  #err{color:var(--bad);font-size:12px;min-height:1em}
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span>Forti</span>Web Log Search</h1>
+  <span id="meta">No logs loaded</span>
+  <span class="spacer"></span>
+  <button class="primary" id="btnOpen">Open log file…</button>
+  <button id="btnPaste">Paste logs</button>
+  <button id="btnCols" disabled>Columns</button>
+  <button id="btnCsv" disabled>Export CSV</button>
+  <button id="btnRaw" disabled>Export raw</button>
+  <input type="file" id="file" multiple hidden>
+</header>
+
+<div id="searchbar">
+  <div id="qrow">
+    <input type="text" id="q" placeholder='Search…  e.g.  http_retcode>=400 src:203.0.113 -http_url:.js "wp-login.php"      ( / to focus )' autocomplete="off" spellcheck="false" disabled>
+    <button id="btnClear" disabled>Clear</button>
+  </div>
+  <div id="filters">
+    <label>From <input type="datetime-local" id="tFrom" step="1" disabled></label>
+    <label>To <input type="datetime-local" id="tTo" step="1" disabled></label>
+    <label><input type="checkbox" id="cs"> Case sensitive</label>
+    <span id="err"></span>
+  </div>
+  <details class="help">
+    <summary>Search syntax</summary>
+    <ul>
+      <li>Plain words are ANDed and matched anywhere in the line (URL-encoded values are also matched decoded): <code>login admin</code></li>
+      <li>Phrase: <code>"wp-login.php"</code> &nbsp; Regex: <code>/\.(php|asp)x?/i</code></li>
+      <li>Field contains: <code>http_method:post</code> &nbsp; Exact: <code>src=203.0.113.25</code> &nbsp; Not equal: <code>http_retcode!=200</code></li>
+      <li>Numbers: <code>http_retcode>=400</code> &nbsp; <code>http_response_bytes>10000</code></li>
+      <li>Wildcards: <code>http_url:/api/*login*</code> &nbsp; Regex on a field: <code>http_agent:/Android|iPhone/</code></li>
+      <li>Negate with a leading minus: <code>-srccountry:France</code> &nbsp; <code>-http_url:.js</code></li>
+      <li>Shortcuts: <code>ip:</code> matches src, dst or original_src; <code>url:</code> = http_url; <code>code:</code> = http_retcode; <code>method:</code> = http_method; <code>host:</code> = http_host; <code>ua:</code> = http_agent</li>
+      <li>Click any value in the sidebar or the detail view to add it as a filter (Shift-click to exclude).</li>
+    </ul>
+  </details>
+</div>
+
+<div id="main">
+  <aside id="side" class="hidden">
+    <h3>Requests over time</h3>
+    <div id="hist"></div><div id="histLbl"><span></span><span></span></div>
+    <div id="facets"></div>
+  </aside>
+  <section id="content">
+    <div id="tablewrap">
+      <table id="tbl" class="hidden"><thead></thead><tbody></tbody></table>
+      <div id="drop">
+        <h2>Drop FortiWeb log files here</h2>
+        <div>…or use <b>Open log file</b> / <b>Paste logs</b>. Everything is processed locally in your browser; nothing is uploaded.</div>
+        <div>Expects FortiWeb key=value lines (<code>date=… time=… src=… http_url="…"</code>).</div>
+        <div><button id="btnDemo">Try it with demo data</button></div>
+        <div style="font-size:11px;opacity:.8">Not affiliated with or endorsed by Fortinet. FortiWeb is a trademark of Fortinet, Inc.</div>
+      </div>
+    </div>
+    <div id="pager" class="hidden">
+      <button id="pPrev">‹ Prev</button>
+      <span id="pInfo"></span>
+      <button id="pNext">Next ›</button>
+      <span class="spacer"></span>
+      <label>Rows/page <select id="pSize"><option>50</option><option selected>100</option><option>250</option><option>500</option></select></label>
+    </div>
+  </section>
+</div>
+
+<dialog id="dlgDetail"><div class="dhead"><h2 id="dTitle">Log entry</h2><button id="dCopy">Copy raw</button><button id="dPrev">‹</button><button id="dNext">›</button><button id="dClose">Close</button></div><div class="dbody" id="dBody"></div></dialog>
+<dialog id="dlgPaste"><div class="dhead"><h2>Paste logs</h2><button id="paLoad" class="primary">Load</button><button id="paClose">Cancel</button></div><div class="dbody"><textarea id="paste" placeholder="Paste FortiWeb log lines here…"></textarea></div></dialog>
+<dialog id="dlgCols"><div class="dhead"><h2>Visible columns</h2><button id="colDefault">Reset</button><button id="colClose">Done</button></div><div class="dbody"><div id="colbox"></div></div></dialog>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const DEFAULT_COLS = ['time','src','srccountry','http_method','http_host','http_url','http_retcode','policy','server_pool_name'];
+const FACETS = ['http_retcode','http_method','srccountry','src','dst','http_host','policy','server_pool_name','subtype','status','service'];
+const ALIAS = {url:'http_url',code:'http_retcode',method:'http_method',host:'http_host',ua:'http_agent',agent:'http_agent',country:'srccountry',referer:'http_refer',refer:'http_refer'};
+
+const S = { recs:[], filtered:[], fields:new Map(), cols:DEFAULT_COLS.slice(), sort:{k:null,dir:1}, page:0, size:100, cur:-1 };
+
+/* ---------- Parsing ---------- */
+const KV = /([A-Za-z_][\w.\-]*)=("(?:[^"\\]|\\.)*"|\S*)/g;
+function safeDecode(s){ try { return decodeURIComponent(s); } catch(e){ return s; } }
+function parseLine(line, idx){
+  const r = {_i: idx, _raw: line};
+  let m, n = 0;
+  KV.lastIndex = 0;
+  while ((m = KV.exec(line))) {
+    let k = m[1].toLowerCase(), v = m[2];
+    // FortiWeb syslog header is glued to the first field: "v015xxxxdate=..."
+    if (/^v\d+x*date$/.test(k)) k = 'date';
+    else if (k.endsWith('date') && k !== 'date' && !r.date) k = 'date';
+    if (v.length >= 2 && v[0] === '"' && v[v.length-1] === '"') v = v.slice(1,-1);
+    r[k] = v; n++;
+  }
+  if (!n) return null;
+  if (r.date && r.time) { r.time_full = r.date + ' ' + r.time; r._ts = Date.parse(r.date + 'T' + r.time); }
+  r.time = r.time || '';
+  if (r.http_url) { const d = safeDecode(r.http_url); if (d !== r.http_url) r._urldec = d; }
+  if (r.http_refer) { const d = safeDecode(r.http_refer); if (d !== r.http_refer) r._referdec = d; }
+  return r;
+}
+function ingest(text){
+  const out = [];
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    let l = lines[i]; if (!l.trim()) continue;
+    l = l.replace(/^\s*\d+\t/, '');            // tolerate "cat -n" style prefixes
+    const r = parseLine(l, out.length);
+    if (r) out.push(r);
+  }
+  return out;
+}
+
+/* ---------- Loading ---------- */
+async function loadFiles(files){
+  let text = '';
+  for (const f of files) text += (await f.text()) + '\n';
+  load(text, [...files].map(f => f.name).join(', '));
+}
+function load(text, label){
+  const recs = ingest(text);
+  if (!recs.length) { $('meta').textContent = 'No key=value log lines found'; return; }
+  recs.forEach((r,i) => r._i = i);
+  S.recs = recs;
+  S.fields = new Map();
+  for (const r of recs) for (const k in r) if (k[0] !== '_') S.fields.set(k, (S.fields.get(k)||0)+1);
+  S.cols = DEFAULT_COLS.filter(c => S.fields.has(c));
+  if (!S.cols.length) S.cols = [...S.fields.keys()].slice(0,8);
+  S.sort = {k:null, dir:1}; S.page = 0;
+  S.label = label || 'pasted logs';
+  for (const id of ['q','btnClear','btnCols','btnCsv','btnRaw','tFrom','tTo']) $(id).disabled = false;
+  $('drop').classList.add('hidden'); $('tbl').classList.remove('hidden');
+  $('pager').classList.remove('hidden'); $('side').classList.remove('hidden');
+  // time range defaults
+  const ts = recs.map(r => r._ts).filter(Number.isFinite);
+  if (ts.length) { S.tmin = Math.min(...ts); S.tmax = Math.max(...ts); }
+  $('tFrom').value = ''; $('tTo').value = '';
+  apply();
+}
+
+/* ---------- Query ---------- */
+const TOK = /(-)?(?:([A-Za-z_][\w]*)(>=|<=|!=|:|=|>|<)(\/(?:\\.|[^\/])+\/i?(?=\s|$)|"[^"]*"|\S+)|(\/(?:\\.|[^\/])+\/i?(?=\s|$))|"([^"]*)"|(\S+))/g;
+function wildRe(s, anchored, flags){
+  const esc = s.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(anchored ? '^' + esc + '$' : esc, flags);
+}
+function mkRegex(tok, flags){
+  const m = tok.match(/^\/(.*)\/(i?)$/s);
+  return new RegExp(m[1], (m[2] || flags.replace('i','')) + (flags.includes('i') && !m[2] ? 'i' : ''));
+}
+function compile(q, cs){
+  const preds = [];
+  const flags = cs ? '' : 'i';
+  const lc = s => cs ? s : s.toLowerCase();
+  let m; TOK.lastIndex = 0;
+  while ((m = TOK.exec(q))) {
+    const neg = !!m[1];
+    let p;
+    if (m[2]) {
+      let field = m[2].toLowerCase(); field = ALIAS[field] || field;
+      const op = m[3]; let val = m[4];
+      const isRe = /^\/.*\/i?$/.test(val);
+      if (val[0] === '"' && val.endsWith('"') && val.length > 1) val = val.slice(1,-1);
+      const get = r => field === 'ip' ? [r.src, r.dst, r.original_src] : [r[field]];
+      if (isRe) {
+        const re = mkRegex(val, flags);
+        p = r => get(r).some(v => v != null && re.test(v));
+      } else if (op === '>' || op === '<' || op === '>=' || op === '<=') {
+        const n = parseFloat(val);
+        p = r => get(r).some(v => { const x = parseFloat(v); if (isNaN(x)) return false;
+          return op === '>' ? x > n : op === '<' ? x < n : op === '>=' ? x >= n : x <= n; });
+      } else if (op === ':') {
+        if (val.includes('*')) { const re = wildRe(val, false, flags); p = r => get(r).some(v => v != null && re.test(v)); }
+        else { const t = lc(val); p = r => get(r).some(v => v != null && lc(v).includes(t)); }
+      } else { // = or !=
+        let t;
+        if (val.includes('*')) { const re = wildRe(val, true, flags); t = r => get(r).some(v => v != null && re.test(v)); }
+        else { const x = lc(val); t = r => get(r).some(v => v != null && lc(v) === x); }
+        p = op === '!=' ? (r => !t(r)) : t;
+      }
+    } else if (m[5]) {
+      const re = mkRegex(m[5], flags);
+      p = r => re.test(r._raw) || (r._urldec && re.test(r._urldec));
+    } else {
+      const t = lc(m[6] != null ? m[6] : m[7]);
+      p = r => lc(r._raw).includes(t) || (r._urldec ? lc(r._urldec).includes(t) : false);
+    }
+    preds.push(neg ? (r => !p(r)) : p);
+  }
+  return preds;
+}
+function parseLocal(v){ return v ? Date.parse(v) : NaN; }
+
+let applyTimer;
+function applyDebounced(){ clearTimeout(applyTimer); applyTimer = setTimeout(apply, 180); }
+function apply(){
+  $('err').textContent = '';
+  let preds = [];
+  try { preds = compile($('q').value, $('cs').checked); }
+  catch(e){ $('err').textContent = 'Invalid regex: ' + e.message; return; }
+  const from = parseLocal($('tFrom').value), to = parseLocal($('tTo').value);
+  const hasT = !isNaN(from) || !isNaN(to);
+  const out = [];
+  for (const r of S.recs) {
+    if (hasT) {
+      if (!Number.isFinite(r._ts)) continue;
+      if (!isNaN(from) && r._ts < from) continue;
+      if (!isNaN(to) && r._ts > to + 999) continue;
+    }
+    let ok = true;
+    for (let i = 0; i < preds.length; i++) if (!preds[i](r)) { ok = false; break; }
+    if (ok) out.push(r);
+  }
+  S.filtered = out;
+  sortNow();
+  S.page = 0;
+  render();
+}
+function sortNow(){
+  const {k, dir} = S.sort;
+  if (!k) { S.filtered.sort((a,b) => a._i - b._i); return; }
+  S.filtered.sort((a,b) => {
+    const x = k === 'time' ? (a._ts ?? 0) : a[k], y = k === 'time' ? (b._ts ?? 0) : b[k];
+    const nx = parseFloat(x), ny = parseFloat(y);
+    if (!isNaN(nx) && !isNaN(ny) && String(nx) === String(x).trim() && String(ny) === String(y).trim()) return (nx - ny) * dir;
+    return String(x ?? '').localeCompare(String(y ?? ''), undefined, {numeric:true}) * dir;
+  });
+}
+
+/* ---------- Rendering ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function cell(r, k){
+  let v = k === 'http_url' && r._urldec ? r._urldec : r[k];
+  if (v == null) return '';
+  if (k === 'http_retcode') return `<span class="badge b${String(v)[0]}">${esc(v)}</span>`;
+  return esc(v);
+}
+function render(){
+  const total = S.recs.length, n = S.filtered.length;
+  const pages = Math.max(1, Math.ceil(n / S.size));
+  if (S.page >= pages) S.page = pages - 1;
+  $('meta').textContent = `${n.toLocaleString()} of ${total.toLocaleString()} entries · ${S.label}`;
+  // head
+  $('tbl').tHead.innerHTML = '<tr>' + S.cols.map(c => {
+    const arrow = S.sort.k === c ? (S.sort.dir > 0 ? ' ▲' : ' ▼') : '';
+    return `<th data-k="${esc(c)}">${esc(c)}${arrow}</th>`;
+  }).join('') + '</tr>';
+  // body
+  const start = S.page * S.size, slice = S.filtered.slice(start, start + S.size);
+  $('tbl').tBodies[0].innerHTML = slice.map((r, i) =>
+    `<tr data-i="${start + i}">` + S.cols.map(c => `<td title="${esc(r[c])}">${cell(r, c)}</td>`).join('') + '</tr>'
+  ).join('') || `<tr><td colspan="${S.cols.length}" style="font-family:inherit;color:var(--muted);padding:24px">No entries match.</td></tr>`;
+  $('pInfo').textContent = n ? `${(start+1).toLocaleString()}–${Math.min(start+S.size, n).toLocaleString()} of ${n.toLocaleString()}  (page ${S.page+1}/${pages})` : '0 results';
+  $('pPrev').disabled = S.page === 0; $('pNext').disabled = S.page >= pages - 1;
+  renderFacets(); renderHist();
+}
+function renderFacets(){
+  let html = '';
+  for (const f of FACETS) {
+    if (!S.fields.has(f)) continue;
+    const cnt = new Map();
+    for (const r of S.filtered) { const v = r[f]; if (v != null && v !== '') cnt.set(v, (cnt.get(v)||0)+1); }
+    if (!cnt.size) continue;
+    const top = [...cnt.entries()].sort((a,b) => b[1]-a[1]).slice(0, 8);
+    html += `<h3>${esc(f)}${cnt.size > 8 ? ` <span style="font-weight:400">(${cnt.size})</span>` : ''}</h3>` +
+      top.map(([v,c]) => `<div class="facet" data-f="${esc(f)}" data-v="${esc(v)}" title="${esc(v)}"><span class="v">${esc(v)}</span><span class="n">${c.toLocaleString()}</span></div>`).join('');
+  }
+  $('facets').innerHTML = html;
+}
+function renderHist(){
+  const ts = S.filtered.map(r => r._ts).filter(Number.isFinite);
+  const h = $('hist'), lbl = $('histLbl').children;
+  if (!ts.length) { h.innerHTML = ''; lbl[0].textContent = lbl[1].textContent = ''; return; }
+  let lo = Infinity, hi = -Infinity; for (const t of ts) { if (t < lo) lo = t; if (t > hi) hi = t; }
+  const B = 40, span = Math.max(1, hi - lo), bins = new Array(B).fill(0);
+  for (const t of ts) bins[Math.min(B-1, Math.floor((t - lo) / span * B))]++;
+  const mx = Math.max(...bins);
+  h.innerHTML = bins.map(b => `<div style="height:${Math.max(2, b/mx*100)}%" title="${b} entries"></div>`).join('');
+  const f = t => { const d = new Date(t), p = x => String(x).padStart(2,'0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+  lbl[0].textContent = f(lo); lbl[1].textContent = f(hi);
+}
+
+/* ---------- Filters from clicks ---------- */
+function addFilter(field, value, exclude){
+  const val = /[\s"]/.test(value) ? `"${value.replace(/"/g,'')}"` : value;
+  const tok = `${exclude ? '-' : ''}${field}=${val}`;
+  const q = $('q');
+  if (!q.value.includes(tok)) q.value = (q.value.trim() + ' ' + tok).trim();
+  apply();
+}
+
+/* ---------- Detail ---------- */
+function showDetail(i){
+  if (i < 0 || i >= S.filtered.length) return;
+  S.cur = i; const r = S.filtered[i];
+  $('dTitle').textContent = `${r.time_full || ''}  ${r.http_method ? r.http_method.toUpperCase() : ''} ${r.http_retcode || ''}`;
+  const keys = Object.keys(r).filter(k => k[0] !== '_');
+  let rows = keys.map(k => `<tr><td>${esc(k)}</td><td>${esc(r[k])}<span class="add" data-f="${esc(k)}" data-v="${esc(r[k])}" title="Add as filter (Shift = exclude)">+ filter</span></td></tr>`).join('');
+  if (r._urldec) rows += `<tr><td>http_url (decoded)</td><td>${esc(r._urldec)}</td></tr>`;
+  if (r._referdec) rows += `<tr><td>http_refer (decoded)</td><td>${esc(r._referdec)}</td></tr>`;
+  $('dBody').innerHTML = `<table class="kv">${rows}</table><h3 style="margin:14px 0 4px;font-size:12px;color:var(--muted)">Raw</h3><pre class="raw">${esc(r._raw)}</pre>`;
+  if (!$('dlgDetail').open) $('dlgDetail').showModal();
+}
+
+/* ---------- Export ---------- */
+function download(name, text, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function csvCell(v){ v = String(v ?? ''); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; }
+function exportCsv(){
+  const cols = S.cols;
+  const lines = [cols.map(csvCell).join(',')];
+  for (const r of S.filtered) lines.push(cols.map(c => csvCell(r[c])).join(','));
+  download('fortiweb-filtered.csv', lines.join('\n'), 'text/csv');
+}
+function exportRaw(){ download('fortiweb-filtered.log', S.filtered.map(r => r._raw).join('\n'), 'text/plain'); }
+
+/* ---------- Columns dialog ---------- */
+function openCols(){
+  const all = [...S.fields.keys()].sort();
+  $('colbox').innerHTML = ['time', ...all.filter(f => f !== 'time')].map(f =>
+    `<label><input type="checkbox" value="${esc(f)}" ${S.cols.includes(f) ? 'checked' : ''}> ${esc(f)}</label>`).join('');
+  $('dlgCols').showModal();
+}
+
+/* ---------- Demo data (synthetic; documentation IPs from RFC 5737, example.com hosts) ---------- */
+function demoLogs(n = 2500){
+  let seed = 20261219; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const p2 = x => String(x).padStart(2, '0');
+  const UA = ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'];
+  const USERS = Array.from({length: 60}, (_, i) => [`198.51.100.${10 + i}`, pick(['France','France','Germany','United Kingdom','United Arab Emirates','United States','Spain'])]);
+  const PAGES = ['/','/index.html','/products','/products/view?id=1042','/cart','/account','/api/session','/api/products?page=2&sort=price%20asc','/api/search?q=caf%C3%A9','/static/app.js','/static/vendor.js','/static/site.css','/img/logo.png','/favicon.ico'];
+  const base = Date.UTC(2026, 11, 1, 6, 0, 0), lines = [];
+  const line = (t, f) => {
+    const d = new Date(t);
+    const kv = Object.assign({
+      date: `${d.getUTCFullYear()}-${p2(d.getUTCMonth()+1)}-${p2(d.getUTCDate())}`,
+      time: `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`,
+      log_id: '30001000', msg_id: String(1000000 + lines.length).padStart(12,'0'), device_id: 'FV-DEMO000000000', vd: '"root"',
+      type: 'traffic', subtype: '"http"', pri: 'notice', proto: 'tcp', service: 'https/tls1.3', status: 'success', reason: 'none',
+      policy: '"Demo-Web-Policy"', dst: '10.10.20.' + (11 + Math.floor(rnd()*2)), dst_port: '443', http_host: '"shop.example.com"',
+      server_pool_name: '"demo-web-pool"', http_version: '"2"'
+    }, f);
+    kv.src_port = String(1024 + Math.floor(rnd() * 64000));
+    kv.original_src = kv.src;
+    kv.msg = `"HTTP ${kv.http_method} request from ${kv.src}:${kv.src_port} to ${kv.dst}:443"`;
+    lines.push(Object.entries(kv).map(([k, v]) => `${k}=${v}`).join(' '));
+  };
+  const q = s => `"${s}"`;
+  for (let i = 0; i < n; i++) {                       // normal browsing across one day
+    const [ip, c] = pick(USERS), url = pick(PAGES), isStatic = /\.(js|css|png|ico)$/.test(url);
+    const code = rnd() < .03 ? 404 : rnd() < .01 ? 500 : rnd() < .04 ? 302 : 200;
+    line(base + Math.floor(rnd() * 86400000), { src: ip, srccountry: q(c), http_method: url === '/api/session' && rnd() < .5 ? 'post' : 'get',
+      http_url: q(url), http_agent: q(pick(UA)), http_retcode: code, http_request_bytes: 300 + Math.floor(rnd()*900),
+      http_response_bytes: isStatic ? 20000 + Math.floor(rnd()*180000) : 2000 + Math.floor(rnd()*30000), http_refer: q('https://shop.example.com/') });
+  }
+  const PROBE = ['/wp-login.php','/.env','/.git/config','/admin','/phpmyadmin/','/server-status','/backup.zip','/config.php.bak','/api/v1/users','/actuator/env','/cgi-bin/luci','/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php'];
+  let t = base + 2 * 3600000;                         // a scanner sweeping common paths
+  for (let i = 0; i < 180; i++) { t += 400 + Math.floor(rnd()*900);
+    line(t, { src: '203.0.113.25', srccountry: q('Netherlands'), http_method: 'get', http_url: q(pick(PROBE) + (rnd() < .3 ? '?id=1%27%20OR%201%3D1--' : '')),
+      http_agent: q('Mozilla/5.0 (compatible; Nmap Scripting Engine)'), http_retcode: rnd() < .9 ? 404 : 403, http_request_bytes: 250, http_response_bytes: 340 }); }
+  t = base + 9 * 3600000;                             // credential stuffing on the login API
+  for (let i = 0; i < 260; i++) { t += 150 + Math.floor(rnd()*400);
+    line(t, { src: `203.0.113.${100 + Math.floor(rnd()*12)}`, srccountry: q(pick(['United States','Germany','Netherlands'])), http_method: 'post',
+      http_url: q('/api/login'), http_agent: q('python-requests/2.32.3'), http_retcode: rnd() < .985 ? 401 : 200, http_request_bytes: 410, http_response_bytes: 120 }); }
+  t = base + 15 * 3600000;                            // one user pulling unusually large exports
+  for (let i = 0; i < 12; i++) { t += 20000 + Math.floor(rnd()*40000);
+    line(t, { src: '192.0.2.77', srccountry: q('France'), http_method: 'get', http_url: q(`/api/orders/export?format=csv&page=${i+1}`),
+      http_agent: q('curl/8.9.1'), http_retcode: 200, http_request_bytes: 380, http_response_bytes: 2400000 + Math.floor(rnd()*900000) }); }
+  return lines.sort().join('\n');
+}
+window.__demoLogs = demoLogs;
+
+/* ---------- Events ---------- */
+$('btnDemo').onclick = () => load(demoLogs(), 'demo data (synthetic)');
+$('btnOpen').onclick = () => $('file').click();
+$('file').onchange = e => { if (e.target.files.length) loadFiles(e.target.files); e.target.value = ''; };
+$('btnPaste').onclick = () => $('dlgPaste').showModal();
+$('paClose').onclick = () => $('dlgPaste').close();
+$('paLoad').onclick = () => { load($('paste').value, 'pasted logs'); $('dlgPaste').close(); };
+$('btnCols').onclick = openCols;
+$('colClose').onclick = () => $('dlgCols').close();
+$('colDefault').onclick = () => { S.cols = DEFAULT_COLS.filter(c => S.fields.has(c)); openCols(); render(); };
+$('colbox').onchange = () => {
+  S.cols = [...$('colbox').querySelectorAll('input:checked')].map(i => i.value);
+  if (!S.cols.length) S.cols = ['time'];
+  render();
+};
+$('btnCsv').onclick = exportCsv;
+$('btnRaw').onclick = exportRaw;
+$('btnClear').onclick = () => { $('q').value = ''; $('tFrom').value = ''; $('tTo').value = ''; apply(); $('q').focus(); };
+$('q').oninput = applyDebounced;
+$('q').onkeydown = e => { if (e.key === 'Enter') { clearTimeout(applyTimer); apply(); } };
+$('cs').onchange = apply; $('tFrom').onchange = apply; $('tTo').onchange = apply;
+$('pPrev').onclick = () => { S.page--; render(); $('tablewrap').scrollTop = 0; };
+$('pNext').onclick = () => { S.page++; render(); $('tablewrap').scrollTop = 0; };
+$('pSize').onchange = e => { S.size = +e.target.value; S.page = 0; render(); };
+$('tbl').tHead.onclick = e => {
+  const th = e.target.closest('th'); if (!th) return;
+  const k = th.dataset.k;
+  S.sort = S.sort.k === k ? (S.sort.dir === 1 ? {k, dir:-1} : {k:null, dir:1}) : {k, dir:1};
+  sortNow(); S.page = 0; render();
+};
+$('tbl').tBodies[0].onclick = e => { const tr = e.target.closest('tr[data-i]'); if (tr) showDetail(+tr.dataset.i); };
+$('facets').onclick = e => { const f = e.target.closest('.facet'); if (f) addFilter(f.dataset.f, f.dataset.v, e.shiftKey); };
+$('dBody').onclick = e => {
+  const a = e.target.closest('.add'); if (!a) return;
+  $('dlgDetail').close(); addFilter(a.dataset.f, a.dataset.v, e.shiftKey);
+};
+$('dClose').onclick = () => $('dlgDetail').close();
+$('dPrev').onclick = () => showDetail(S.cur - 1);
+$('dNext').onclick = () => showDetail(S.cur + 1);
+$('dCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(S.filtered[S.cur]._raw); $('dCopy').textContent = 'Copied'; }
+  catch(e){ $('dCopy').textContent = 'Copy failed'; }
+  setTimeout(() => $('dCopy').textContent = 'Copy raw', 1200);
+};
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA' && !$('q').disabled) { e.preventDefault(); $('q').focus(); }
+  if ($('dlgDetail').open) {
+    if (e.key === 'ArrowLeft') showDetail(S.cur - 1);
+    if (e.key === 'ArrowRight') showDetail(S.cur + 1);
+  }
+});
+// drag & drop anywhere
+let dragDepth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; $('drop').classList.add('over'); });
+addEventListener('dragleave', e => { dragDepth = Math.max(0, dragDepth-1); if (!dragDepth) $('drop').classList.remove('over'); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; $('drop').classList.remove('over'); if (e.dataTransfer.files.length) loadFiles(e.dataTransfer.files); });
+})();
+</script>
+</body>
+</html>
